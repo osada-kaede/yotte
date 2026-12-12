@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="ja" data-ui-style="modern" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>24h Circle Planner | 24時間円グラフ型スケジュール＆振り返り</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,500,1,0" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ヘッダー -->
+  <header class="app-header">
+    <div class="header-left">
+      <span class="material-symbols-rounded logo-icon">pie_chart</span>
+      <h1 class="app-title">24h Circle Planner</h1>
+    </div>
+
+    <nav class="view-switcher" aria-label="表示切替">
+      <button class="tab-btn active" data-view="day">1日</button>
+      <button class="tab-btn" data-view="week">週間</button>
+      <button class="tab-btn" data-view="month">月間</button>
+    </nav>
+
+    <div class="header-right">
+      <button id="btnUndo" class="icon-text-btn" title="一手戻す (Ctrl+Z)" disabled>
+        <span class="material-symbols-rounded">undo</span>
+        <span class="btn-label">戻す</span>
+      </button>
+      <div class="start-hour-box" title="1日の始まり（円グラフの頂点）を変更">
+        <span class="material-symbols-rounded">schedule</span>
+        <select id="dayStartHourSelect" aria-label="1日の区切り時刻"></select>
+      </div>
+      <button id="btnOpenCustomModal" class="accent-outline-btn" title="見た目・テーマ・グラフをカスタム">
+        <span class="material-symbols-rounded">palette</span>
+        <span class="btn-label">カスタム</span>
+      </button>
+      <button id="btnOpenTagModal" class="icon-text-btn" title="タグ管理">
+        <span class="material-symbols-rounded">sell</span>
+        <span class="btn-label">タグ</span>
+      </button>
+      <button id="btnResetSample" class="icon-text-btn" title="サンプルデータに戻す">
+        <span class="material-symbols-rounded">restart_alt</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ========================================== -->
+  <!-- 1日ビュー メインコンテナ                      -->
+  <!-- ========================================== -->
+  <main id="dayViewContainer" class="main-container">
+    <!-- 左カラム：固定円グラフ表示エリア -->
+    <section class="card chart-section sticky-chart">
+      <div class="date-nav">
+        <div class="date-controls">
+          <button id="btnPrevDay" class="icon-btn" aria-label="前日">
+            <span class="material-symbols-rounded">chevron_left</span>
+          </button>
+          <input type="date" id="datePicker" class="date-input" />
+          <span id="dayOfWeekLabel" class="dow-badge"></span>
+          <button id="btnNextDay" class="icon-btn" aria-label="翌日">
+            <span class="material-symbols-rounded">chevron_right</span>
+          </button>
+        </div>
+        <button id="btnCopyPrevDay" class="sub-btn">
+          <span class="material-symbols-rounded">content_copy</span>
+          前日コピー
+        </button>
+      </div>
+
+      <!-- 一言メモ -->
+      <div class="memo-bar">
+        <span class="material-symbols-rounded">edit_note</span>
+        <input type="text" id="dayMemoInput" placeholder="今日のテーマや振り返り一言メモを入力..." maxlength="30" />
+      </div>
+
+      <!-- 選択中予定のクイック操作バー（内周/外周優先度切替付き） -->
+      <div id="selectedEventBar" class="selected-event-bar hidden">
+        <div class="sel-ev-info">
+          <span class="sel-dot" id="selEvDot"></span>
+          <div style="min-width:0;">
+            <strong id="selEvTitle" style="display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">予定名</strong>
+            <span id="selEvTime" class="sel-time">00:00〜00:00</span>
+          </div>
+        </div>
+        <div class="sel-ev-actions">
+          <button type="button" id="btnToggleRingLayer" class="sub-btn" title="内周(メイン)と外周(サブ)の優先度を入れ替えます">
+            <span class="material-symbols-rounded" style="font-size:16px;">swap_vert</span>
+            <span id="toggleRingLabel">内周へ</span>
+          </button>
+          <button type="button" id="btnQuickEditModal" class="sub-btn">編集</button>
+          <button type="button" id="btnDeselectEv" class="icon-btn" title="選択解除">
+            <span class="material-symbols-rounded" style="font-size:18px;">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 刻み単位バー -->
+      <div class="input-mode-bar">
+        <span id="chartHintText" class="chart-hint-inline">
+          空白ドラッグで新規・予定クリックで選択＆端ドラッグ伸縮
+        </span>
+        <div class="snap-box">
+          <span>刻み:</span>
+          <select id="snapMinutesSelect">
+            <option value="5">5分</option>
+            <option value="15" selected>15分</option>
+            <option value="30">30分</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Canvas円グラフ -->
+      <div class="canvas-wrapper">
+        <canvas id="circleCanvas"></canvas>
+      </div>
+
+      <!-- SNS・友達シェア用画像出力ボタン -->
+      <div class="share-bar">
+        <button id="btnShareImage" class="share-btn">
+          <span class="material-symbols-rounded">ios_share</span>
+          画像として保存・友達にシェア
+        </button>
+      </div>
+    </section>
+
+    <!-- 右カラム：予定一覧・テンプレート・時間分析レポート -->
+    <div class="side-column">
+      <!-- 本日の予定一覧 -->
+      <section class="card list-section">
+        <div class="section-header">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <h2>表示中の予定一覧</h2>
+            <span id="totalPlannedTime" class="sub-badge">合計 0.0h</span>
+          </div>
+          <button type="button" id="btnOpenAddEventModal" class="primary-btn compact-btn">
+            <span class="material-symbols-rounded">add</span>
+            予定を追加
+          </button>
+        </div>
+        <ul id="eventList" class="event-list"></ul>
+      </section>
+
+      <!-- テンプレート -->
+      <section class="card template-section">
+        <div class="section-header">
+          <h2>テンプレート（タップで確認・追加）</h2>
+          <button id="btnOpenTplModal" class="icon-btn" title="テンプレートを新規作成">
+            <span class="material-symbols-rounded">add_circle</span>
+          </button>
+        </div>
+        <div id="templateList" class="template-list"></div>
+      </section>
+
+      <!-- 時間分析レポート -->
+      <section class="card report-section">
+        <div class="section-header">
+          <h2>時間分析レポート</h2>
+          <div class="mini-switch">
+            <button type="button" class="mini-tab active" data-report-scope="day">1日</button>
+            <button type="button" class="mini-tab" data-report-scope="week">1週間</button>
+          </div>
+        </div>
+        <div id="dayReportContainer" class="report-list"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ========================================== -->
+  <!-- 週間ビュー メインコンテナ                      -->
+  <!-- ========================================== -->
+  <section id="weekViewContainer" class="week-container hidden">
+    <div class="card week-main-card">
+      <div class="week-header">
+        <div class="date-controls">
+          <button id="btnPrevWeek" class="icon-btn" aria-label="前週">
+            <span class="material-symbols-rounded">chevron_left</span>
+          </button>
+          <h2 id="weekRangeLabel" class="week-range-title">2026/12/07 〜 12/13</h2>
+          <button id="btnNextWeek" class="icon-btn" aria-label="翌週">
+            <span class="material-symbols-rounded">chevron_right</span>
+          </button>
+        </div>
+        <div class="week-legend">
+          <span class="bridge-sample-line"></span>
+          <span>日またぎブリッジ（ホバーで連動ハイライト・グラフクリックで1日編集へ）</span>
+        </div>
+      </div>
+
+      <div class="week-canvas-wrapper">
+        <canvas id="weekCanvas"></canvas>
+      </div>
+    </div>
+
+    <div class="card week-report-card">
+      <div class="section-header">
+        <h2>週間時間バランス分析（7日間合計・1日平均）</h2>
+        <span class="sub-badge">168時間中の内訳</span>
+      </div>
+      <div id="weekReportContainer" class="report-grid"></div>
+    </div>
+  </section>
+
+  <!-- ========================================== -->
+  <!-- 月間ビュー メインコンテナ                      -->
+  <!-- ========================================== -->
+  <section id="monthViewContainer" class="week-container hidden">
+    <div class="card">
+      <div class="week-header">
+        <div class="date-controls">
+          <button id="btnPrevMonth" class="icon-btn" aria-label="前月">
+            <span class="material-symbols-rounded">chevron_left</span>
+          </button>
+          <h2 id="monthTitleLabel" class="week-range-title">2026年 12月</h2>
+          <button id="btnNextMonth" class="icon-btn" aria-label="翌月">
+            <span class="material-symbols-rounded">chevron_right</span>
+          </button>
+        </div>
+        <span class="chart-hint-inline">※ 日付セルをクリックするとその日の1日ビューへ移動します</span>
+      </div>
+
+      <div class="month-weekdays">
+        <div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div style="color:#3b82f6;">土</div><div style="color:#ef4444;">日</div>
+      </div>
+      <div id="monthCalendarGrid" class="month-grid"></div>
+    </div>
+  </section>
+
+  <!-- ========================================== -->
+  <!-- 予定追加・編集モーダル（繰り返し＆複数日対応）  -->
+  <!-- ========================================== -->
+  <dialog id="eventModal" class="modal modal-wide">
+    <div class="modal-content">
+      <div class="section-header">
+        <h3 id="formTitle">予定を追加</h3>
+        <button id="btnCloseEventModal" class="icon-btn">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+
+      <form id="eventForm" class="event-form">
+        <input type="hidden" id="editEventId" value="" />
+
+        <div class="form-group">
+          <label for="evTitle">タイトル</label>
+          <input type="text" id="evTitle" placeholder="例：睡眠、大学講義、夜更かしゲーム" required />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="evStart">開始時刻</label>
+            <input type="time" id="evStart" value="09:00" required />
+          </div>
+          <span class="time-tilde">〜</span>
+          <div class="form-group">
+            <label for="evEnd">終了時刻（翌日の場合は翌時刻）</label>
+            <input type="time" id="evEnd" value="12:00" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>タグ（ジャンル）</label>
+          <div id="tagSelector" class="tag-selector"></div>
+        </div>
+
+        <!-- 登録対象日・繰り返し設定（新規作成時に表示） -->
+        <div id="repeatSection" class="repeat-box">
+          <label class="custom-label" style="font-size:0.8rem;">登録対象日・繰り返し設定</label>
+          <div class="repeat-mode-tabs">
+            <button type="button" class="rep-tab active" data-rep-mode="single">この日のみ</button>
+            <button type="button" class="rep-tab" data-rep-mode="weekly">毎週（曜日）</button>
+            <button type="button" class="rep-tab" data-rep-mode="monthly">毎月（日付）</button>
+            <button type="button" class="rep-tab" data-rep-mode="multi">複数日選択</button>
+          </div>
+
+          <!-- 毎週（曜日指定） -->
+          <div id="repWeeklyPanel" class="rep-panel hidden">
+            <div class="dow-checkboxes">
+              <label><input type="checkbox" value="1" />月</label>
+              <label><input type="checkbox" value="2" />火</label>
+              <label><input type="checkbox" value="3" />水</label>
+              <label><input type="checkbox" value="4" />木</label>
+              <label><input type="checkbox" value="5" />金</label>
+              <label><input type="checkbox" value="6" />土</label>
+              <label><input type="checkbox" value="0" />日</label>
+            </div>
+            <div class="form-row" style="margin-top:6px;">
+              <span style="font-size:0.78rem; color:var(--text-sub);">期間（週数）:</span>
+              <select id="repWeeksCount" style="padding:4px 8px; font-size:0.8rem;">
+                <option value="4" selected>4週間先まで</option>
+                <option value="8">8週間先まで</option>
+                <option value="12">12週間先まで</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 毎月（日付指定） -->
+          <div id="repMonthlyPanel" class="rep-panel hidden">
+            <div class="form-row">
+              <span style="font-size:0.8rem;">毎月</span>
+              <input type="number" id="repMonthDay" min="1" max="31" value="1" style="width:70px; padding:4px 8px;" />
+              <span style="font-size:0.8rem;">日に登録（</span>
+              <select id="repMonthsCount" style="padding:4px 8px; font-size:0.8rem;">
+                <option value="3" selected>3ヶ月分</option>
+                <option value="6">6ヶ月分</option>
+                <option value="12">12ヶ月分</option>
+              </select>
+              <span style="font-size:0.8rem;">）</span>
+            </div>
+          </div>
+
+          <!-- カレンダー複数日選択 -->
+          <div id="repMultiPanel" class="rep-panel hidden">
+            <div class="mini-cal-header">
+              <button type="button" id="btnMiniCalPrev" class="icon-btn" style="width:28px;height:28px;">‹</button>
+              <strong id="miniCalMonthLabel" style="font-size:0.85rem;">2026年12月</strong>
+              <button type="button" id="btnMiniCalNext" class="icon-btn" style="width:28px;height:28px;">›</button>
+            </div>
+            <div id="miniCalGrid" class="mini-cal-grid"></div>
+            <div style="font-size:0.76rem; color:var(--text-sub); margin-top:4px;">
+              選択中: <strong id="multiSelectedCount">0</strong>日（クリックで追加/解除）
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="evMemo">メモ（任意）</label>
+          <input type="text" id="evMemo" placeholder="詳細メモ..." />
+        </div>
+
+        <!-- 配置リング優先度選択 -->
+        <div class="ring-priority-box">
+          <label class="checkbox-label">
+            <input type="checkbox" id="evOverlay" checked />
+            <span>外周リング（重ね表示）に配置して既存予定を保護する</span>
+          </label>
+          <small style="display:block; color:var(--text-sub); font-size:0.74rem; margin-left:24px;">
+            ※ オフにすると内周（メイン）に配置し、時間帯がかぶる既存予定を自動で外周リングへ移動します。
+          </small>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" id="btnSubmitEvent" class="primary-btn">
+            <span class="material-symbols-rounded">add</span>
+            予定を追加する
+          </button>
+          <button type="button" id="btnDeleteEvent" class="danger-btn hidden">
+            <span class="material-symbols-rounded">delete</span>
+            削除
+          </button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ========================================== -->
+  <!-- テンプレート追加確認モーダル（ツータップ）      -->
+  <!-- ========================================== -->
+  <dialog id="tplConfirmModal" class="modal">
+    <div class="modal-content">
+      <div class="section-header">
+        <h3>テンプレートから予定を追加</h3>
+        <button id="btnCloseTplConfirmModal" class="icon-btn">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div id="tplConfirmBody" class="tpl-confirm-box"></div>
+      <label class="checkbox-label" style="margin: 12px 0;">
+        <input type="checkbox" id="tplConfirmOverlay" checked />
+        <span>外周リング（重ね表示）に追加して既存予定を保護する</span>
+      </label>
+      <div class="form-actions">
+        <button type="button" id="btnExecTplAdd" class="primary-btn">
+          <span class="material-symbols-rounded">check</span> この内容で追加する
+        </button>
+        <button type="button" id="btnCancelTplAdd" class="sub-btn">キャンセル</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ========================================== -->
+  <!-- テンプレート作成・編集モーダル                 -->
+  <!-- ========================================== -->
+  <dialog id="tplModal" class="modal">
+    <div class="modal-content">
+      <div class="section-header">
+        <h3 id="tplModalTitle">テンプレートを新規作成</h3>
+        <button id="btnCloseTplModal" class="icon-btn">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <form id="tplForm" class="event-form">
+        <input type="hidden" id="editTplId" value="" />
+        <div class="form-group">
+          <label for="tplTitle">テンプレート名</label>
+          <input type="text" id="tplTitle" placeholder="例：バイト（夕方）" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="tplStart">開始</label>
+            <input type="time" id="tplStart" value="17:00" required />
+          </div>
+          <span class="time-tilde">〜</span>
+          <div class="form-group">
+            <label for="tplEnd">終了</label>
+            <input type="time" id="tplEnd" value="21:00" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="tplTag">タグ</label>
+          <select id="tplTag"></select>
+        </div>
+        <button type="submit" id="btnSaveTplSubmit" class="primary-btn">テンプレートを保存</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ========================================== -->
+  <!-- タグ追加・編集・管理モーダル                   -->
+  <!-- ========================================== -->
+  <dialog id="tagModal" class="modal">
+    <div class="modal-content">
+      <div class="section-header">
+        <h3 id="tagModalHeading">タグ（ジャンル）の追加・編集</h3>
+        <button id="btnCloseTagModal" class="icon-btn">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+
+      <form id="tagForm" class="event-form" style="margin-bottom:16px;">
+        <input type="hidden" id="editTagId" value="" />
+        <div class="form-row">
+          <div class="form-group" style="flex:2;">
+            <label for="newTagName">タグ名</label>
+            <input type="text" id="newTagName" placeholder="例：筋トレ・運動" required maxlength="12" />
+          </div>
+          <div class="form-group" style="flex:0.7;">
+            <label for="newTagColor">カラー</label>
+            <input type="color" id="newTagColor" value="#38bdf8" style="height:40px;padding:2px;" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="newTagIcon">アイコン</label>
+          <select id="newTagIcon">
+            <option value="bedtime">🌙 睡眠</option>
+            <option value="school">🎓 大学・学習</option>
+            <option value="work">💼 バイト・仕事</option>
+            <option value="sports_esports">🎮 趣味・遊び</option>
+            <option value="directions_walk">🚶 生活・移動</option>
+            <option value="star">★ スター</option>
+            <option value="fitness_center">🏋️ 運動・ジム</option>
+            <option value="restaurant">🍽️ 食事・カフェ</option>
+            <option value="menu_book">📖 読書・資格</option>
+            <option value="brush">🎨 創作・イラスト</option>
+            <option value="music_note">🎵 音楽</option>
+            <option value="favorite">❤️ 推し活・デート</option>
+            <option value="home">🏠 家事・リラックス</option>
+          </select>
+        </div>
+        <div class="form-actions">
+          <button type="submit" id="btnSubmitTag" class="primary-btn">タグを追加</button>
+          <button type="button" id="btnCancelTagEdit" class="sub-btn hidden">編集取消</button>
+        </div>
+      </form>
+
+      <div class="section-header">
+        <h4>登録済みタグ一覧</h4>
+      </div>
+      <ul id="manageTagList" class="manage-tag-list"></ul>
+    </div>
+  </dialog>
+
+  <!-- ========================================== -->
+  <!-- ビジュアル・テーマ一式カスタマイズモーダル      -->
+  <!-- ========================================== -->
+  <dialog id="customModal" class="modal modal-wide">
+    <div class="modal-content">
+      <div class="section-header">
+        <h3>🎨 テーマ＆グラフ・トータルカスタム</h3>
+        <button id="btnCloseCustomModal" class="icon-btn">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+
+      <div class="custom-grid">
+        <!-- 1. UIスタイル（質感） -->
+        <div class="custom-block">
+          <label class="custom-label">UIスタイル（質感）</label>
+          <div class="option-cards" id="uiStyleSelector">
+            <button type="button" class="opt-card" data-style="modern">
+              <strong>モダン</strong>
+              <small>洗練フラット</small>
+            </button>
+            <button type="button" class="opt-card" data-style="pop">
+              <strong>ポップ</strong>
+              <small>太枠＆影</small>
+            </button>
+            <button type="button" class="opt-card" data-style="glass">
+              <strong>グラス</strong>
+              <small>すりガラス</small>
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. カラーモード -->
+        <div class="custom-block">
+          <label class="custom-label">カラーモード（明暗）</label>
+          <div class="option-cards" id="themeModeSelector">
+            <button type="button" class="opt-card" data-theme-val="light">
+              <strong>☀️ ライト</strong>
+              <small>明るく爽やか</small>
+            </button>
+            <button type="button" class="opt-card" data-theme-val="dark">
+              <strong>🌙 ダーク</strong>
+              <small>夜に優しい</small>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. テーマ＆カラーパレット（画面全体＋タグ配色） -->
+        <div class="custom-block">
+          <label class="custom-label">トータルテーマ（画面全体＋タグ配色）</label>
+          <div id="palettePresetList" class="palette-list"></div>
+
+          <!-- オリジナル配色エディタ -->
+          <div class="palette-editor-box">
+            <div style="font-size:0.78rem; font-weight:700; margin-bottom:6px;">配色を直接カスタマイズ（リアルタイム反映）</div>
+            <div class="color-pickers-row">
+              <label class="mini-color-picker">
+                <span>アクセント</span>
+                <input type="color" id="editAccentColor" value="#6366f1" />
+              </label>
+              <div id="editTagColorsContainer" class="tag-color-pickers"></div>
+            </div>
+            <div class="my-palette-creator">
+              <input type="text" id="customPaletteName" placeholder="UI質感・明暗・配色をまとめて保存..." maxlength="16" />
+              <button type="button" id="btnSaveCustomPalette" class="primary-btn compact-btn">テーマ保存</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. ドーナツ穴の太さ＆表示項目 -->
+        <div class="custom-block">
+          <label class="custom-label">ドーナツ穴の太さ: <span id="donutRatioVal">45%</span></label>
+          <input type="range" id="donutRatioSlider" min="0" max="60" step="5" value="45" />
+
+          <div class="form-row" style="margin-top:10px;">
+            <div class="form-group">
+              <label>グラフ中央の表示</label>
+              <select id="centerDisplaySelect">
+                <option value="memo">日付 ＋ 一言メモ</option>
+                <option value="date">日付・曜日のみ</option>
+                <option value="sleep">睡眠時間ハイライト</option>
+                <option value="none">非表示</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>グラフ内の文字表示</label>
+              <select id="labelDisplaySelect">
+                <option value="title_time">予定名 ＋ 時間</option>
+                <option value="title">予定名のみ</option>
+                <option value="icon">アイコンマーク</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. バックアップ -->
+        <div class="custom-block">
+          <label class="custom-label">データバックアップ（JSON）</label>
+          <div class="form-actions">
+            <button type="button" id="btnExportJson" class="sub-btn" style="flex:1;">
+              <span class="material-symbols-rounded">download</span> エクスポート
+            </button>
+            <label class="sub-btn" style="flex:1; cursor:pointer;">
+              <span class="material-symbols-rounded">upload</span> インポート
+              <input type="file" id="inputImportJson" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- シェア画像プレビューモーダル -->
+  <dialog id="shareModal" class="modal modal-wide">
+    <div class="modal-content">
+      <div class="section-header">
+        <h3>📷 シェア用カード画像</h3>
+        <button id="btnCloseShareModal" class="icon-btn">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div class="share-preview-box">
+        <img id="sharePreviewImg" alt="スケジュールカードプレビュー" />
+      </div>
+      <div class="form-actions" style="margin-top:14px;">
+        <button type="button" id="btnDownloadPng" class="primary-btn">
+          <span class="material-symbols-rounded">download</span> 画像を保存 (PNG)
+        </button>
+        <button type="button" id="btnWebShare" class="sub-btn">
+          <span class="material-symbols-rounded">share</span> 友達に送る
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="script.js"></script>
+</body>
+</html>
