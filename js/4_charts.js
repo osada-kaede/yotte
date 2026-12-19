@@ -156,12 +156,11 @@ function drawDayChartToContext(ctx, size, targetDateStr, options = {}) {
         ctx.fillText(duration >= 105 ? fullText : `${prefix}${ev.title}`, lx, ly, rOut - rIn - 6);
       }
       ctx.restore();
-    // （drawSegmentWithLabel 内の callouts.push 部分を差し替え）
     } else if (duration > 0) {
       callouts.push({
         angle: midAngle,
         rEdge: (rIn + rOut) / 2,
-        text: `${ev.title}`, // 矢印は別でボタン描画する
+        text: `${ev.title}`,
         color: tag.color,
         isContinuedPrev: !!ev.isContinuedPrev,
         isContinuedNext: !!ev.isContinuedNext
@@ -238,7 +237,7 @@ function drawDayChartToContext(ctx, size, targetDateStr, options = {}) {
   resolveVerticalOverlap(leftCallouts);
   resolveVerticalOverlap(rightCallouts);
 
-[...leftCallouts, ...rightCallouts].forEach((c) => {
+  [...leftCallouts, ...rightCallouts].forEach((c) => {
     const dy = c.y2 - cy;
     const safeR = Math.max(elbowBaseR, Math.abs(dy) + 6);
     const dxCircle = Math.sqrt(Math.max(0, safeR * safeR - dy * dy));
@@ -249,7 +248,6 @@ function drawDayChartToContext(ctx, size, targetDateStr, options = {}) {
     const maxTextWidth = Math.max(38, c.isRight ? (size - x3 - 26) : (x3 - 26));
 
     ctx.save();
-    // 引き出し線
     ctx.beginPath();
     ctx.moveTo(c.x1, c.y1);
     ctx.lineTo(x2, c.y2);
@@ -258,13 +256,11 @@ function drawDayChartToContext(ctx, size, targetDateStr, options = {}) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // 始点の丸
     ctx.fillStyle = c.color;
     ctx.beginPath();
     ctx.arc(c.x1, c.y1, 2.8, 0, Math.PI * 2);
     ctx.fill();
 
-    // テキスト描画＆幅計測
     ctx.fillStyle = isDark ? "#f8fafc" : "#0f172a";
     ctx.font = "700 10px 'Noto Sans JP', sans-serif";
     ctx.textAlign = c.isRight ? "left" : "right";
@@ -272,7 +268,6 @@ function drawDayChartToContext(ctx, size, targetDateStr, options = {}) {
     const textX = x3 + (c.isRight ? 4 : -4);
     ctx.fillText(c.text, textX, c.y2, maxTextWidth);
 
-    // ★外周の日またぎ矢印ボタン描画＋クリック判定追加
     if (c.isContinuedPrev || c.isContinuedNext) {
       const measuredW = Math.min(maxTextWidth, ctx.measureText(c.text).width);
       const btnR = 8.5;
@@ -367,7 +362,7 @@ function drawDayChartToContext(ctx, size, targetDateStr, options = {}) {
     } else if (centerDisplay === "sleep") {
       const sleepMin = effectiveEvents
         .filter((e) => !e.isOverlay && e.tagId === "tag_sleep")
-        .reduce((acc, e) => acc + (e.effEndMin - e.effStartMin), 0);
+        .reduce((acc, e) => acc + Math.max(0, e.effEndMin - e.effStartMin), 0);
       ctx.fillStyle = accentColor;
       ctx.font = "700 10px 'Noto Sans JP', sans-serif";
       ctx.fillText("睡眠時間", cx, cy - 10);
@@ -525,7 +520,7 @@ function renderWeekView() {
     });
 
     if (innerR > 16) {
-      const totalMin = events.filter((e) => !e.isOverlay).reduce((acc, e) => acc + (e.endMin - e.startMin), 0);
+      const totalMin = events.filter((e) => !e.isOverlay).reduce((acc, e) => acc + Math.max(0, e.endMin - e.startMin), 0);
       ctx.save();
       ctx.fillStyle = isDark ? "#cbd5e1" : "#475569";
       ctx.font = "700 11px 'Inter', sans-serif";
@@ -710,7 +705,7 @@ function generateShareCardImage() {
   const effEvs = getEffectiveDayEvents(currentDate).filter((e) => !e.isOverlay);
   const tagSums = appState.tags.map((t) => ({
     ...t,
-    min: effEvs.filter((e) => e.tagId === t.id).reduce((s, e) => s + (e.effEndMin - e.effStartMin), 0)
+    min: effEvs.filter((e) => e.tagId === t.id).reduce((s, e) => s + Math.max(0, e.effEndMin - e.effStartMin), 0)
   })).filter((t) => t.min > 0).sort((a, b) => b.min - a.min).slice(0, 4);
 
   let chipX = 80;
@@ -738,6 +733,264 @@ function generateShareCardImage() {
   ctx.font = "600 14px 'Inter', sans-serif";
   ctx.textAlign = "right";
   ctx.fillText("Created with 24h Circle Planner", cardW - 80, cardH - 65);
+  ctx.restore();
+
+  return offCanvas.toDataURL("image/png");
+}
+
+// ★追加：週間ビュー画像生成
+function generateWeekShareImage() {
+  const weekCanvas = document.getElementById("weekCanvas");
+  const cardW = 1000;
+  const cardH = 740;
+  const offCanvas = document.createElement("canvas");
+  offCanvas.width = cardW;
+  offCanvas.height = cardH;
+  const ctx = offCanvas.getContext("2d");
+
+  const isDark = appState.settings.themeMode === "dark";
+  const accentColor = appState.settings.accentColor || "#6366f1";
+  const accentSec = appState.settings.accentSecondary || accentColor;
+
+  const grad = ctx.createLinearGradient(0, 0, cardW, cardH);
+  if (appState.settings.activePaletteId === "mono") {
+    grad.addColorStop(0, isDark ? "#09090b" : "#e4e4e7");
+    grad.addColorStop(1, isDark ? "#27272a" : "#f4f4f5");
+  } else if (isDark) {
+    grad.addColorStop(0, "#0f172a");
+    grad.addColorStop(1, "#1e1b4b");
+  } else {
+    grad.addColorStop(0, "#eef2ff");
+    grad.addColorStop(1, "#fdf2f8");
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, cardW, cardH);
+
+  ctx.save();
+  ctx.fillStyle = isDark ? "#1e293b" : "#ffffff";
+  ctx.beginPath();
+  ctx.roundRect(36, 36, cardW - 72, cardH - 72, 28);
+  ctx.fill();
+  ctx.strokeStyle = isDark ? "#334155" : "#e2e8f0";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+
+  const weekDates = getWeekDates(currentDate);
+  ctx.save();
+  ctx.fillStyle = accentColor;
+  ctx.font = "800 18px 'Inter', sans-serif";
+  ctx.fillText("24h Circle Planner - Weekly", 76, 88);
+  ctx.fillStyle = isDark ? "#f8fafc" : "#0f172a";
+  ctx.font = "800 30px 'Inter', 'Noto Sans JP', sans-serif";
+  ctx.fillText(`${weekDates[0].replace(/-/g, "/")} 〜 ${weekDates[6].slice(5).replace(/-/g, "/")}`, 76, 130);
+  ctx.restore();
+
+  // 既存の週間Canvasを中央に描き込む
+  if (weekCanvas && weekCanvas.width > 0 && weekCanvas.height > 0) {
+    const targetW = cardW - 140;
+    const targetH = (weekCanvas.height / weekCanvas.width) * targetW;
+    ctx.drawImage(weekCanvas, 70, 155, targetW, Math.min(targetH, 420));
+  }
+
+  // 下部に週間タグ集計チップ
+  const tagTotals = {};
+  appState.tags.forEach((t) => (tagTotals[t.id] = 0));
+  weekDates.forEach((d) => {
+    (getDayData(d).events || []).filter((e) => !e.isOverlay).forEach((ev) => {
+      const dur = Math.max(0, ev.endMin - ev.startMin);
+      tagTotals[ev.tagId] = (tagTotals[ev.tagId] || 0) + dur;
+    });
+  });
+  const topTags = appState.tags
+    .map((t) => ({ ...t, min: tagTotals[t.id] || 0 }))
+    .filter((t) => t.min > 0)
+    .sort((a, b) => b.min - a.min)
+    .slice(0, 5);
+
+  let chipX = 76;
+  topTags.forEach((t) => {
+    const label = `${t.name}: ${(t.min / 60).toFixed(1)}h`;
+    ctx.save();
+    ctx.font = "700 15px 'Noto Sans JP', sans-serif";
+    const w = ctx.measureText(label).width + 36;
+    ctx.fillStyle = isDark ? "#334155" : "#f1f5f9";
+    ctx.beginPath();
+    ctx.roundRect(chipX, 600, w, 36, 12);
+    ctx.fill();
+    ctx.fillStyle = t.color;
+    ctx.beginPath();
+    ctx.arc(chipX + 16, 618, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = isDark ? "#f8fafc" : "#0f172a";
+    ctx.fillText(label, chipX + 28, 623);
+    ctx.restore();
+    chipX += w + 10;
+  });
+
+  ctx.save();
+  ctx.fillStyle = accentSec;
+  ctx.font = "600 14px 'Inter', sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText("Created with 24h Circle Planner", cardW - 76, cardH - 60);
+  ctx.restore();
+
+  return offCanvas.toDataURL("image/png");
+}
+
+// ★追加：月間カレンダー画像生成
+function generateMonthShareImage() {
+  const [y, m] = currentDate.split("-").map(Number);
+  const firstDay = new Date(y, m - 1, 1);
+  const lastDate = new Date(y, m, 0).getDate();
+  const startOffset = firstDay.getDay();
+  const rows = Math.ceil((startOffset + lastDate) / 7);
+
+  const cardW = 1000;
+  const cellH = 112;
+  const gridTop = 180;
+  const cardH = gridTop + rows * cellH + 135;
+  const offCanvas = document.createElement("canvas");
+  offCanvas.width = cardW;
+  offCanvas.height = cardH;
+  const ctx = offCanvas.getContext("2d");
+
+  const isDark = appState.settings.themeMode === "dark";
+  const accentColor = appState.settings.accentColor || "#6366f1";
+  const accentSec = appState.settings.accentSecondary || accentColor;
+
+  const grad = ctx.createLinearGradient(0, 0, cardW, cardH);
+  if (appState.settings.activePaletteId === "mono") {
+    grad.addColorStop(0, isDark ? "#09090b" : "#e4e4e7");
+    grad.addColorStop(1, isDark ? "#27272a" : "#f4f4f5");
+  } else if (isDark) {
+    grad.addColorStop(0, "#0f172a");
+    grad.addColorStop(1, "#1e1b4b");
+  } else {
+    grad.addColorStop(0, "#eef2ff");
+    grad.addColorStop(1, "#fdf2f8");
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, cardW, cardH);
+
+  ctx.save();
+  ctx.fillStyle = isDark ? "#1e293b" : "#ffffff";
+  ctx.beginPath();
+  ctx.roundRect(36, 36, cardW - 72, cardH - 72, 28);
+  ctx.fill();
+  ctx.strokeStyle = isDark ? "#334155" : "#e2e8f0";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.fillStyle = accentColor;
+  ctx.font = "800 18px 'Inter', sans-serif";
+  ctx.fillText("24h Circle Planner - Monthly", 76, 88);
+  ctx.fillStyle = isDark ? "#f8fafc" : "#0f172a";
+  ctx.font = "800 32px 'Inter', 'Noto Sans JP', sans-serif";
+  ctx.fillText(`${y}年 ${m}月`, 76, 130);
+  ctx.restore();
+
+  const gridLeft = 68;
+  const gridW = cardW - 136;
+  const cellW = gridW / 7;
+  const dows = ["日", "月", "火", "水", "木", "金", "土"];
+
+  dows.forEach((dw, idx) => {
+    ctx.save();
+    ctx.fillStyle = idx === 0 ? "#ef4444" : idx === 6 ? "#3b82f6" : isDark ? "#94a3b8" : "#64748b";
+    ctx.font = "700 14px 'Noto Sans JP', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(dw, gridLeft + cellW * (idx + 0.5), gridTop - 14);
+    ctx.restore();
+  });
+
+  const tagTotals = {};
+  appState.tags.forEach((t) => (tagTotals[t.id] = 0));
+
+  for (let d = 1; d <= lastDate; d++) {
+    const idx = startOffset + (d - 1);
+    const col = idx % 7;
+    const row = Math.floor(idx / 7);
+    const x = gridLeft + col * cellW;
+    const yPos = gridTop + row * cellH;
+    const dateStr = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const dayData = getDayData(dateStr);
+
+    ctx.save();
+    ctx.fillStyle = isDark ? "#0f172a" : "#f8fafc";
+    ctx.strokeStyle = isDark ? "#334155" : "#e2e8f0";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x + 3, yPos + 3, cellW - 6, cellH - 6, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isDark ? "#e2e8f0" : "#334155";
+    ctx.font = "700 13px 'Inter', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(String(d), x + 12, yPos + 22);
+
+    const cx = x + cellW / 2;
+    const cy = yPos + cellH / 2 + 6;
+    const outerR = 26;
+    const innerR = 11;
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    ctx.arc(cx, cy, innerR, 0, Math.PI * 2, true);
+    ctx.fillStyle = isDark ? "#334155" : "#e2e8f0";
+    ctx.fill();
+
+    (dayData.events || []).filter((e) => !e.isOverlay).forEach((ev) => {
+      const tag = appState.tags.find((t) => t.id === ev.tagId) || appState.tags[0];
+      const dur = Math.max(0, ev.endMin - ev.startMin);
+      tagTotals[ev.tagId] = (tagTotals[ev.tagId] || 0) + dur;
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR, (ev.startMin / 1440) * Math.PI * 2 - Math.PI / 2, (ev.endMin / 1440) * Math.PI * 2 - Math.PI / 2);
+      ctx.arc(cx, cy, innerR, (ev.endMin / 1440) * Math.PI * 2 - Math.PI / 2, (ev.startMin / 1440) * Math.PI * 2 - Math.PI / 2, true);
+      ctx.closePath();
+      ctx.fillStyle = tag.color;
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  // 下部に月間タグ集計チップ
+  const topTags = appState.tags
+    .map((t) => ({ ...t, min: tagTotals[t.id] || 0 }))
+    .filter((t) => t.min > 0)
+    .sort((a, b) => b.min - a.min)
+    .slice(0, 5);
+
+  const chipY = gridTop + rows * cellH + 22;
+  let chipX = 76;
+  topTags.forEach((t) => {
+    const label = `${t.name}: ${(t.min / 60).toFixed(1)}h`;
+    ctx.save();
+    ctx.font = "700 15px 'Noto Sans JP', sans-serif";
+    const w = ctx.measureText(label).width + 36;
+    ctx.fillStyle = isDark ? "#334155" : "#f1f5f9";
+    ctx.beginPath();
+    ctx.roundRect(chipX, chipY, w, 36, 12);
+    ctx.fill();
+    ctx.fillStyle = t.color;
+    ctx.beginPath();
+    ctx.arc(chipX + 16, chipY + 18, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = isDark ? "#f8fafc" : "#0f172a";
+    ctx.fillText(label, chipX + 28, chipY + 23);
+    ctx.restore();
+    chipX += w + 10;
+  });
+
+  ctx.save();
+  ctx.fillStyle = accentSec;
+  ctx.font = "600 14px 'Inter', sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText("Created with 24h Circle Planner", cardW - 76, cardH - 56);
   ctx.restore();
 
   return offCanvas.toDataURL("image/png");

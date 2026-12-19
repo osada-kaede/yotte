@@ -173,6 +173,7 @@
           <div class="mini-switch">
             <button type="button" class="mini-tab active" data-report-scope="day">1日</button>
             <button type="button" class="mini-tab" data-report-scope="week">1週間</button>
+            <button type="button" class="mini-tab" data-report-scope="month">1ヶ月</button>
           </div>
         </div>
         <div id="dayReportContainer" class="report-list"></div>
@@ -195,9 +196,15 @@
             <span class="material-symbols-rounded">chevron_right</span>
           </button>
         </div>
-        <div class="week-legend">
-          <span class="bridge-sample-line"></span>
-          <span>日またぎブリッジ（線やグラフをホバーで強調・クリックで1日編集へ）</span>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div class="week-legend">
+            <span class="bridge-sample-line"></span>
+            <span>日またぎブリッジ（線やグラフをホバーで強調・クリックで1日編集へ）</span>
+          </div>
+          <button id="btnShareWeekImage" class="sub-btn" title="週間ビューを画像で保存・シェア">
+            <span class="material-symbols-rounded" style="font-size:16px;">ios_share</span>
+            週間画像を保存
+          </button>
         </div>
       </div>
 
@@ -242,13 +249,26 @@
             <span class="material-symbols-rounded">chevron_right</span>
           </button>
         </div>
-        <span class="chart-hint-inline">※ 日付セルをクリックするとその日の1日ビューへ移動します</span>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <span class="chart-hint-inline">※ 日付セルをクリックするとその日の1日ビューへ移動します</span>
+          <button id="btnShareMonthImage" class="sub-btn" title="月間カレンダーを画像で保存・シェア">
+            <span class="material-symbols-rounded" style="font-size:16px;">ios_share</span>
+            月間画像を保存
+          </button>
+        </div>
       </div>
 
       <div class="month-weekdays">
         <div style="color:#ef4444;">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div style="color:#3b82f6;">土</div>
       </div>
       <div id="monthCalendarGrid" class="month-grid"></div>
+    </div>
+
+    <div class="card week-report-card">
+      <div class="section-header">
+        <h2>月間時間バランス分析（1ヶ月合計・1日平均）</h2>
+      </div>
+      <div id="monthReportContainer" class="report-grid"></div>
     </div>
   </section>
 
@@ -675,7 +695,7 @@
   <dialog id="shareModal" class="modal modal-wide">
     <div class="modal-content">
       <div class="section-header">
-        <h3>📷 シェア用カード画像</h3>
+        <h3 id="shareModalTitle">📷 シェア用カード画像</h3>
         <button id="btnCloseShareModal" class="icon-btn">
           <span class="material-symbols-rounded">close</span>
         </button>
@@ -694,7 +714,7 @@
     </div>
   </dialog>
 
-<script src="js/1_config.js"></script>
+  <script src="js/1_config.js"></script>
   <script src="js/2_utils.js"></script>
   <script src="js/3_state.js"></script>
   <script src="js/4_charts.js"></script>
